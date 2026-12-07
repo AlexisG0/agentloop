@@ -15,6 +15,31 @@ plain Python you can read in an afternoon.
 - **Deterministic tests.** Every feature is tested with a scripted fake model. Tests never touch the network.
 - **Light dependencies.** pydantic, httpx and rich. Anything heavy lives behind an optional extra.
 
+## Tools
+
+Tools are plain typed functions. The JSON schema comes from the type hints and
+the Google-style docstring; failures come back as error results the model can read.
+
+```python
+import asyncio
+from agentloop import ToolCall, ToolRegistry, tool
+
+@tool
+def add(a: int, b: int = 1) -> int:
+    """Add two integers.
+
+    Args:
+        a: The first number.
+        b: The second number.
+    """
+    return a + b
+
+registry = ToolRegistry([add])
+print(registry.specs())
+result = asyncio.run(registry.execute(ToolCall(id="1", name="add", arguments={"a": 2})))
+print(result.content)  # 3
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
