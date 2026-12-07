@@ -24,6 +24,7 @@ the Google-style docstring; failures come back as error results the model can re
 import asyncio
 from agentloop import ToolCall, ToolRegistry, tool
 
+
 @tool
 def add(a: int, b: int = 1) -> int:
     """Add two integers.
@@ -34,10 +35,24 @@ def add(a: int, b: int = 1) -> int:
     """
     return a + b
 
+
 registry = ToolRegistry([add])
 print(registry.specs())
 result = asyncio.run(registry.execute(ToolCall(id="1", name="add", arguments={"a": 2})))
 print(result.content)  # 3
+```
+
+## Models
+
+Providers sit behind the small `ModelClient` protocol: one async `complete(messages, tools)` that returns the next assistant `Message`. Tests use `ScriptedModel`, which replays queued responses (messages, exceptions or callables) and records every request:
+
+```python
+import asyncio
+from agentloop import Message, ScriptedModel
+
+model = ScriptedModel([Message.assistant("Hello!")])
+reply = asyncio.run(model.complete([Message.user("hi")]))
+print(reply.content)  # Hello!
 ```
 
 ## Development
