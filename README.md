@@ -55,6 +55,31 @@ reply = asyncio.run(model.complete([Message.user("hi")]))
 print(reply.content)  # Hello!
 ```
 
+## Agent loop
+
+`Agent` ties a model and a tool registry together. Each step it asks the model for the next message; tool calls are executed and fed back (tool errors become results the model can react to) until the model answers without calling a tool. `max_steps` bounds the loop and raises `MaxStepsError` (carrying the conversation) when exceeded; `ModelError` from the client propagates; `stop_when` receives a `RunState` after each tool step and can end the run early.
+
+```python
+import asyncio
+from agentloop import Agent, Message, ScriptedModel, ToolCall, ToolRegistry, tool
+
+
+@tool
+def add(a: int, b: int) -> int:
+    """Add two numbers."""
+    return a + b
+
+
+model = ScriptedModel(
+    [
+        Message.assistant(tool_calls=[ToolCall(id="1", name="add", arguments={"a": 2, "b": 3})]),
+        Message.assistant("2 + 3 = 5"),
+    ]
+)
+result = asyncio.run(Agent(model, ToolRegistry([add]), max_steps=5).run("What is 2+3?"))
+print(result.output, result.steps)  # 2 + 3 = 5 2
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).

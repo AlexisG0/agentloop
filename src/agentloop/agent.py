@@ -1,0 +1,103 @@
+"""The core agent loop: call the model, run requested tools, repeat."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from agentloop.messages import Message, ToolResult
+from agentloop.models import ModelClient
+from agentloop.tools import ToolRegistry
+
+StopReason = Literal["final_answer", "stop_condition"]
+StopCondition = Callable[["RunState"], bool]
+
+
+class AgentError(Exception):
+    """Base class for errors raised by the agent loop."""
+
+    def __init__(self, message: str, messages: list[Message] | None = None) -> None:
+        super().__init__(message)
+        self.messages = messages or []
+
+
+class MaxStepsError(AgentError):
+    """The model kept asking for tools past the step limit."""
+
+
+class RunState(BaseModel):
+    """What a stop condition can inspect after each step."""
+
+    step: int
+    messages: list[Message]
+    tool_results: list[ToolResult] = Field(default_factory=list)
+
+
+class RunResult(BaseModel):
+    """Outcome of a finished run."""
+
+    output: str
+    messages: list[Message]
+    steps: int
+    stop_reason: StopReason
+
+
+class Agent:
+    """A model, a set of tools and a loop. Nothing else.
+
+    Each step asks the model for the next message. If it requests tools they
+    are executed (errors come back as tool results, so the model can recover)
+    and the loop continues; a message without tool calls is the final answer.
+    ``ModelError`` from the client propagates unchanged; exceeding
+    ``max_steps`` raises ``MaxStepsError`` carrying the conversation so far.
+    """
+
+    def __init__(
+        self,
+        model: ModelClient,
+        tools: ToolRegistry | None = None,
+        *,
+        system_prompt: str | None = None,
+        max_steps: int = 10,
+        stop_when: StopCondition | None = None,
+    ) -> None:
+        if max_steps < 1:
+            raise ValueError("max_steps must be at least 1")
+        self.model = model
+        self.tools = tools or ToolRegistry()
+        self.system_prompt = system_prompt
+        self.max_steps = max_steps
+        self.stop_when = stop_when
+
+    async def run(self, prompt: str) -> RunResult:
+        messages: list[Message] = []
+        if self.system_prompt:
+            messages.append(Message.system(self.system_prompt))
+        messages.append(Message.user(prompt))
+        specs = self.tools.specs() or None
+
+        for step in range(1, self.max_steps + 1):
+            reply = await self.model.complete(messages, specs)
+            messages.append(reply)
+            if not reply.tool_calls:
+                return RunResult(
+                    output=reply.content,
+                    messages=messages,
+                    steps=step,
+                    stop_reason="final_answer",
+                )
+            results = [await self.tools.execute(call) for call in reply.tool_calls]
+            messages.extend(r.to_message() for r in results)
+            if self.stop_when and self.stop_when(
+                RunState(step=step, messages=messages, tool_results=results)
+            ):
+                return RunResult(
+                    output=reply.content,
+                    messages=messages,
+                    steps=step,
+                    stop_reason="stop_condition",
+                )
+
+        raise MaxStepsError(f"agent did not finish within {self.max_steps} steps", messages)
