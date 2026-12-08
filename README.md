@@ -86,12 +86,18 @@ print(result.output, result.steps)  # 2 + 3 = 5 2
 
 - `calculator()`: evaluates arithmetic through a whitelist-based AST walker (no `eval`).
 - `file_reader(root)`: reads text files below `root`; `..`, absolute paths and symlinks pointing outside are refused.
+- `http_fetch(allowed_domains)`: HTTP GET limited to the listed domains and their subdomains. Redirects are followed by hand so every hop is checked. Pass `client=` to inject an `httpx.AsyncClient` (tests use `httpx.MockTransport`).
+- `python_runner(timeout=10)`: runs a snippet with `python -I` in a scratch directory and kills it on timeout. This is process isolation, not a security sandbox; run it in a container if you don't trust the model.
+
+Output of all tools is truncated to a configurable size, and failures come back to the model as error results.
 
 ```python
 from agentloop import ToolRegistry
-from agentloop.builtin import calculator, file_reader
+from agentloop.builtin import calculator, file_reader, http_fetch, python_runner
 
-registry = ToolRegistry([calculator(), file_reader("./docs")])
+registry = ToolRegistry(
+    [calculator(), file_reader("./docs"), http_fetch(["python.org"]), python_runner(timeout=5)]
+)
 ```
 
 ## Development
