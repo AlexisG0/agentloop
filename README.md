@@ -80,6 +80,20 @@ result = asyncio.run(Agent(model, ToolRegistry([add]), max_steps=5).run("What is
 print(result.output, result.steps)  # 2 + 3 = 5 2
 ```
 
+## Built-in tools
+
+`agentloop.builtin` has factories that return configured tools:
+
+- `calculator()`: evaluates arithmetic through a whitelist-based AST walker (no `eval`).
+- `file_reader(root)`: reads text files below `root`; `..`, absolute paths and symlinks pointing outside are refused.
+
+```python
+from agentloop import ToolRegistry
+from agentloop.builtin import calculator, file_reader
+
+registry = ToolRegistry([calculator(), file_reader("./docs")])
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
