@@ -119,6 +119,24 @@ window = ConversationWindow(max_tokens=2000, summarizer=summarize)
 agent = Agent(ScriptedModel([Message.assistant("hi")]), memory=window)
 ```
 
+## Long-term memory
+
+`VectorMemory` is a small protocol (`add`, `search`, `delete`) for recalling texts by similarity. `InMemoryVectorMemory` implements it with brute-force cosine search and takes any async `Embedder`. `HashEmbedder` is a deterministic bag-of-words embedder for tests and offline demos (it is not semantic). `memory_tools(memory)` returns `remember` and `recall` tools for an agent.
+
+```python
+from agentloop import HashEmbedder, InMemoryVectorMemory, memory_tools
+
+
+async def demo() -> None:
+    memory = InMemoryVectorMemory(HashEmbedder())
+    await memory.add("the deploy key rotates monthly", {"topic": "ops"})
+    hits = await memory.search("when does the key rotate", k=1, where={"topic": "ops"})
+    print(hits[0].record.text, hits[0].score)
+
+
+tools = memory_tools(InMemoryVectorMemory(HashEmbedder()))  # register them on your ToolRegistry
+```
+
 ## Built-in tools
 
 `agentloop.builtin` has factories that return configured tools:
