@@ -103,6 +103,22 @@ print(result.value, result.attempts)
 When the budget runs out it raises `StructuredOutputError` (with the full
 message history and the last validation error).
 
+## Short-term memory
+
+`ConversationWindow` keeps a conversation inside a token budget. It always keeps the system messages and everything from the latest user message on, drops the oldest turns first, and never separates a tool call from its results. An optional async `summarizer` condenses the dropped turns into one system message (cached, extended only when more turns fall out). Pass it to `Agent(memory=...)`: the model sees the windowed view while `RunResult.messages` keeps the full history. The default counter is a rough 4-characters-per-token estimate; supply `count_tokens` for exact numbers.
+
+```python
+from agentloop import Agent, ConversationWindow, Message, ScriptedModel
+
+
+async def summarize(dropped: list[Message]) -> str:
+    return f"{len(dropped)} earlier messages"
+
+
+window = ConversationWindow(max_tokens=2000, summarizer=summarize)
+agent = Agent(ScriptedModel([Message.assistant("hi")]), memory=window)
+```
+
 ## Built-in tools
 
 `agentloop.builtin` has factories that return configured tools:

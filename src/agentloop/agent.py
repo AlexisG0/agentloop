@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from agentloop.memory import ConversationWindow
 from agentloop.messages import Message, ToolResult
 from agentloop.models import ModelClient
 from agentloop.tools import ToolRegistry
@@ -62,6 +63,7 @@ class Agent:
         system_prompt: str | None = None,
         max_steps: int = 10,
         stop_when: StopCondition | None = None,
+        memory: ConversationWindow | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -70,6 +72,7 @@ class Agent:
         self.system_prompt = system_prompt
         self.max_steps = max_steps
         self.stop_when = stop_when
+        self.memory = memory
 
     async def run(self, prompt: str) -> RunResult:
         messages: list[Message] = []
@@ -79,7 +82,8 @@ class Agent:
         specs = self.tools.specs() or None
 
         for step in range(1, self.max_steps + 1):
-            reply = await self.model.complete(messages, specs)
+            view = await self.memory.fit(messages) if self.memory else messages
+            reply = await self.model.complete(view, specs)
             messages.append(reply)
             if not reply.tool_calls:
                 return RunResult(
