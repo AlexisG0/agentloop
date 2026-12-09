@@ -80,6 +80,29 @@ result = asyncio.run(Agent(model, ToolRegistry([add]), max_steps=5).run("What is
 print(result.output, result.steps)  # 2 + 3 = 5 2
 ```
 
+## Structured outputs
+
+`structured` asks the model for a JSON object matching a pydantic model. If
+the reply is not valid JSON or fails validation, the error is sent back and the
+model tries again, up to `max_retries` extra times.
+
+```python
+from pydantic import BaseModel
+from agentloop import Message, structured
+
+
+class City(BaseModel):
+    name: str
+    population: int
+
+
+result = await structured(model, [Message.user("Largest city in Peru?")], City)
+print(result.value, result.attempts)
+```
+
+When the budget runs out it raises `StructuredOutputError` (with the full
+message history and the last validation error).
+
 ## Built-in tools
 
 `agentloop.builtin` has factories that return configured tools:
