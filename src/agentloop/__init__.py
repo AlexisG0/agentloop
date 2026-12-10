@@ -4,6 +4,7 @@ from agentloop.agent import Agent, AgentError, MaxStepsError, RunResult, RunStat
 from agentloop.memory import ConversationWindow, estimate_tokens
 from agentloop.messages import Message, Role, ToolCall, ToolResult
 from agentloop.models import ModelClient, ModelError, ScriptedModel
+from agentloop.planner import Plan, PlanError, PlanExecutor, Planner, PlanResult, StepOutcome
 from agentloop.structured import StructuredOutputError, StructuredResult, structured
 from agentloop.tools import Tool, ToolError, ToolRegistry, tool
 from agentloop.tracing import (
@@ -45,6 +46,12 @@ __all__ = [
     "Message",
     "ModelClient",
     "ModelError",
+    "Plan",
+    "PlanError",
+    "PlanExecutor",
+    "PlanResult",
+    "Planner",
+    "StepOutcome",
     "Role",
     "ScriptedModel",
     "SearchHit",

@@ -170,6 +170,18 @@ registry = ToolRegistry(
 )
 ```
 
+## Planner / executor
+
+`Planner` asks a model for a structured `Plan` (a list of step descriptions, via `structured()`). `PlanExecutor` runs each step with an `Agent`, feeding it the goal and the outputs of finished steps. If a step fails (the agent raises an `AgentError`, e.g. it runs out of steps) the planner is called again with the progress so far and plans only the remainder. After `max_replans` re-plans a `PlanError` carries the outcomes. Model errors are not step failures and propagate. Plans, re-plans and steps show up as spans in the tracer.
+
+```python
+from agentloop import Agent, PlanExecutor, Planner
+
+executor = PlanExecutor(Planner(planner_model), Agent(model, tools), max_replans=2)
+result = await executor.run("Compare the populations of Lima and Quito")
+print(result.output, result.replans)
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
