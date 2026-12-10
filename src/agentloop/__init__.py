@@ -6,6 +6,16 @@ from agentloop.messages import Message, Role, ToolCall, ToolResult
 from agentloop.models import ModelClient, ModelError, ScriptedModel
 from agentloop.structured import StructuredOutputError, StructuredResult, structured
 from agentloop.tools import Tool, ToolError, ToolRegistry, tool
+from agentloop.tracing import (
+    ConsoleExporter,
+    InMemoryExporter,
+    JsonlExporter,
+    Span,
+    SpanExporter,
+    Tracer,
+    read_jsonl,
+    render_trace,
+)
 from agentloop.vector import (
     Embedder,
     HashEmbedder,
@@ -24,10 +34,13 @@ __all__ = [
     "MaxStepsError",
     "RunResult",
     "RunState",
+    "ConsoleExporter",
     "ConversationWindow",
     "Embedder",
     "HashEmbedder",
+    "InMemoryExporter",
     "InMemoryVectorMemory",
+    "JsonlExporter",
     "MemoryRecord",
     "Message",
     "ModelClient",
@@ -35,9 +48,12 @@ __all__ = [
     "Role",
     "ScriptedModel",
     "SearchHit",
+    "Span",
+    "SpanExporter",
     "StructuredOutputError",
     "StructuredResult",
     "Tool",
+    "Tracer",
     "ToolCall",
     "ToolError",
     "ToolRegistry",
@@ -46,6 +62,8 @@ __all__ = [
     "__version__",
     "estimate_tokens",
     "memory_tools",
+    "read_jsonl",
+    "render_trace",
     "structured",
     "tool",
 ]

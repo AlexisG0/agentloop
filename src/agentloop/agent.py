@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -11,6 +11,7 @@ from agentloop.memory import ConversationWindow
 from agentloop.messages import Message, ToolResult
 from agentloop.models import ModelClient
 from agentloop.tools import ToolRegistry
+from agentloop.tracing import Tracer
 
 StopReason = Literal["final_answer", "stop_condition"]
 StopCondition = Callable[["RunState"], bool]
@@ -64,6 +65,7 @@ class Agent:
         max_steps: int = 10,
         stop_when: StopCondition | None = None,
         memory: ConversationWindow | None = None,
+        tracer: Tracer | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -73,8 +75,15 @@ class Agent:
         self.max_steps = max_steps
         self.stop_when = stop_when
         self.memory = memory
+        self.tracer = tracer or Tracer()
 
     async def run(self, prompt: str) -> RunResult:
+        with self.tracer.span("agent.run", "run", prompt=prompt) as span:
+            result = await self._run(prompt)
+            span.attributes.update(steps=result.steps, stop_reason=result.stop_reason)
+            return result
+
+    async def _run(self, prompt: str) -> RunResult:
         messages: list[Message] = []
         if self.system_prompt:
             messages.append(Message.system(self.system_prompt))
@@ -82,26 +91,38 @@ class Agent:
         specs = self.tools.specs() or None
 
         for step in range(1, self.max_steps + 1):
-            view = await self.memory.fit(messages) if self.memory else messages
-            reply = await self.model.complete(view, specs)
-            messages.append(reply)
-            if not reply.tool_calls:
-                return RunResult(
-                    output=reply.content,
-                    messages=messages,
-                    steps=step,
-                    stop_reason="final_answer",
-                )
-            results = [await self.tools.execute(call) for call in reply.tool_calls]
-            messages.extend(r.to_message() for r in results)
-            if self.stop_when and self.stop_when(
-                RunState(step=step, messages=messages, tool_results=results)
-            ):
-                return RunResult(
-                    output=reply.content,
-                    messages=messages,
-                    steps=step,
-                    stop_reason="stop_condition",
-                )
+            with self.tracer.span(f"step {step}", "step", step=step):
+                result = await self._step(step, messages, specs)
+            if result is not None:
+                return result
 
         raise MaxStepsError(f"agent did not finish within {self.max_steps} steps", messages)
+
+    async def _step(
+        self, step: int, messages: list[Message], specs: list[dict[str, Any]] | None
+    ) -> RunResult | None:
+        view = await self.memory.fit(messages) if self.memory else messages
+        with self.tracer.span("model.complete", "model", messages=len(view)):
+            reply = await self.model.complete(view, specs)
+        messages.append(reply)
+        if not reply.tool_calls:
+            return RunResult(
+                output=reply.content, messages=messages, steps=step, stop_reason="final_answer"
+            )
+        results: list[ToolResult] = []
+        for call in reply.tool_calls:
+            with self.tracer.span(call.name, "tool", arguments=call.arguments) as tspan:
+                res = await self.tools.execute(call)
+                tspan.attributes["is_error"] = res.is_error
+                if res.is_error:
+                    tspan.status = "error"
+                    tspan.error = res.content
+            results.append(res)
+        messages.extend(r.to_message() for r in results)
+        if self.stop_when and self.stop_when(
+            RunState(step=step, messages=messages, tool_results=results)
+        ):
+            return RunResult(
+                output=reply.content, messages=messages, steps=step, stop_reason="stop_condition"
+            )
+        return None

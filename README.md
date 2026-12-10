@@ -80,6 +80,19 @@ result = asyncio.run(Agent(model, ToolRegistry([add]), max_steps=5).run("What is
 print(result.output, result.steps)  # 2 + 3 = 5 2
 ```
 
+## Tracing
+
+Pass a `Tracer` to `Agent` to record nested spans: one `run` span, a `step` span per loop iteration, and `model` and `tool` spans inside each step. Failed tool calls and exceptions mark their span as `error`. Finished spans go to exporters: `InMemoryExporter`, `JsonlExporter` (one JSON object per line, load back with `read_jsonl`) and `ConsoleExporter`, which prints the span tree with rich once the run ends. Without a tracer nothing is exported.
+
+```python
+import asyncio
+from agentloop import Agent, ConsoleExporter, JsonlExporter, Message, ScriptedModel, Tracer
+
+tracer = Tracer([JsonlExporter("trace.jsonl"), ConsoleExporter()])
+agent = Agent(ScriptedModel([Message.assistant("hello")]), tracer=tracer)
+asyncio.run(agent.run("hi"))
+```
+
 ## Structured outputs
 
 `structured` asks the model for a JSON object matching a pydantic model. If
