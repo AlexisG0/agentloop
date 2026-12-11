@@ -5,7 +5,10 @@ A small, readable agent framework: typed tools, planning, memory, tracing and MC
 The goal is a minimal but solid way to build LLM agents without magic. Everything is
 plain Python you can read in an afternoon.
 
-> Status: early development. Only the project skeleton exists so far.
+> Status: early development. Tools, the agent loop, structured outputs, memory, tracing and
+> the planner/executor are in place. Multi-agent, MCP and cost accounting are still to come.
+
+Every Python snippet below is run by the test suite (`tests/test_readme.py`).
 
 ## Design principles
 
@@ -100,8 +103,10 @@ the reply is not valid JSON or fails validation, the error is sent back and the
 model tries again, up to `max_retries` extra times.
 
 ```python
+import asyncio
+
 from pydantic import BaseModel
-from agentloop import Message, structured
+from agentloop import Message, ScriptedModel, structured
 
 
 class City(BaseModel):
@@ -109,8 +114,14 @@ class City(BaseModel):
     population: int
 
 
-result = await structured(model, [Message.user("Largest city in Peru?")], City)
-print(result.value, result.attempts)
+model = ScriptedModel(
+    [
+        Message.assistant("Lima"),  # not JSON: the error is fed back
+        Message.assistant('{"name": "Lima", "population": 9700000}'),
+    ]
+)
+result = asyncio.run(structured(model, [Message.user("Largest city in Peru?")], City))
+print(result.value, result.attempts)  # name='Lima' population=9700000 2
 ```
 
 When the budget runs out it raises `StructuredOutputError` (with the full
@@ -137,7 +148,9 @@ agent = Agent(ScriptedModel([Message.assistant("hi")]), memory=window)
 `VectorMemory` is a small protocol (`add`, `search`, `delete`) for recalling texts by similarity. `InMemoryVectorMemory` implements it with brute-force cosine search and takes any async `Embedder`. `HashEmbedder` is a deterministic bag-of-words embedder for tests and offline demos (it is not semantic). `memory_tools(memory)` returns `remember` and `recall` tools for an agent.
 
 ```python
-from agentloop import HashEmbedder, InMemoryVectorMemory, memory_tools
+import asyncio
+
+from agentloop import HashEmbedder, InMemoryVectorMemory, ToolRegistry, memory_tools
 
 
 async def demo() -> None:
@@ -147,7 +160,8 @@ async def demo() -> None:
     print(hits[0].record.text, hits[0].score)
 
 
-tools = memory_tools(InMemoryVectorMemory(HashEmbedder()))  # register them on your ToolRegistry
+asyncio.run(demo())
+registry = ToolRegistry(memory_tools(InMemoryVectorMemory(HashEmbedder())))
 ```
 
 ## Built-in tools
@@ -166,7 +180,7 @@ from agentloop import ToolRegistry
 from agentloop.builtin import calculator, file_reader, http_fetch, python_runner
 
 registry = ToolRegistry(
-    [calculator(), file_reader("./docs"), http_fetch(["python.org"]), python_runner(timeout=5)]
+    [calculator(), file_reader("."), http_fetch(["python.org"]), python_runner(timeout=5)]
 )
 ```
 
@@ -175,11 +189,15 @@ registry = ToolRegistry(
 `Planner` asks a model for a structured `Plan` (a list of step descriptions, via `structured()`). `PlanExecutor` runs each step with an `Agent`, feeding it the goal and the outputs of finished steps. If a step fails (the agent raises an `AgentError`, e.g. it runs out of steps) the planner is called again with the progress so far and plans only the remainder. After `max_replans` re-plans a `PlanError` carries the outcomes. Model errors are not step failures and propagate. Plans, re-plans and steps show up as spans in the tracer.
 
 ```python
-from agentloop import Agent, PlanExecutor, Planner
+import asyncio
 
-executor = PlanExecutor(Planner(planner_model), Agent(model, tools), max_replans=2)
-result = await executor.run("Compare the populations of Lima and Quito")
-print(result.output, result.replans)
+from agentloop import Agent, Message, PlanExecutor, Planner, ScriptedModel
+
+planner_model = ScriptedModel([Message.assistant('{"steps": ["Look up both cities"]}')])
+agent = Agent(ScriptedModel([Message.assistant("Lima is larger than Quito.")]))
+executor = PlanExecutor(Planner(planner_model), agent, max_replans=2)
+result = asyncio.run(executor.run("Compare the populations of Lima and Quito"))
+print(result.output, result.replans)  # Lima is larger than Quito. 0
 ```
 
 ## Development
