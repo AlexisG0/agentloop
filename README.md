@@ -200,6 +200,24 @@ result = asyncio.run(executor.run("Compare the populations of Lima and Quito"))
 print(result.output, result.replans)  # Lima is larger than Quito. 0
 ```
 
+## Multi-agent
+
+`Supervisor` is an agent whose tools are other agents. Each `SubAgent` (name, description, `Agent`) becomes a `delegate_to_<name>` tool taking a `task` string; the description is what the supervisor's model uses to choose. Sub-agents start with a fresh conversation, so the task must be self-contained. If a sub-agent raises an `AgentError`, the supervisor sees it as a tool error and can retry or pick someone else. When the supervisor has a tracer it is shared with the sub-agents, so their runs nest under the delegating tool span.
+
+```python
+import asyncio
+
+from agentloop import Agent, Message, ScriptedModel, SubAgent, Supervisor, ToolCall
+
+researcher = Agent(ScriptedModel([Message.assistant("Quito has about 2.8M people.")]))
+call = ToolCall(id="1", name="delegate_to_researcher", arguments={"task": "Population of Quito?"})
+boss_model = ScriptedModel(
+    [Message.assistant(tool_calls=[call]), Message.assistant("Quito: ~2.8M people.")]
+)
+boss = Supervisor(boss_model, [SubAgent("researcher", "Looks up facts.", researcher)])
+print(asyncio.run(boss.run("How big is Quito?")).output)  # Quito: ~2.8M people.
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).

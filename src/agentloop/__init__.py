@@ -6,6 +6,7 @@ from agentloop.messages import Message, Role, ToolCall, ToolResult
 from agentloop.models import ModelClient, ModelError, ScriptedModel
 from agentloop.planner import Plan, PlanError, PlanExecutor, Planner, PlanResult, StepOutcome
 from agentloop.structured import StructuredOutputError, StructuredResult, structured
+from agentloop.supervisor import SubAgent, Supervisor, delegation_tool
 from agentloop.tools import Tool, ToolError, ToolRegistry, tool
 from agentloop.tracing import (
     ConsoleExporter,
@@ -52,6 +53,8 @@ __all__ = [
     "PlanResult",
     "Planner",
     "StepOutcome",
+    "SubAgent",
+    "Supervisor",
     "Role",
     "ScriptedModel",
     "SearchHit",
@@ -67,6 +70,7 @@ __all__ = [
     "ToolResult",
     "VectorMemory",
     "__version__",
+    "delegation_tool",
     "estimate_tokens",
     "memory_tools",
     "read_jsonl",
