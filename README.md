@@ -6,8 +6,8 @@ The goal is a minimal but solid way to build LLM agents without magic. Everythin
 plain Python you can read in an afternoon.
 
 > Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
-> the planner/executor and multi-agent supervision are in place. The MCP client, approval
-> hooks and cost accounting are still to come.
+> the planner/executor, multi-agent supervision and a stdio MCP client are in place.
+> Approval hooks and cost accounting are still to come.
 
 Every Python snippet below is run by the test suite (`tests/test_readme.py`).
 
@@ -252,6 +252,48 @@ boss_model = ScriptedModel(
 )
 boss = Supervisor(boss_model, [SubAgent("researcher", "Looks up facts.", researcher)])
 print(asyncio.run(boss.run("How big is Quito?")).output)  # Quito: ~2.8M people.
+```
+
+## MCP client
+
+`StdioMCPClient` launches an MCP server as a subprocess and speaks JSON-RPC to it over stdin/stdout (`initialize`, `tools/list`, `tools/call`). `await client.tools()` returns ordinary `Tool`s that use the schema published by the server, so they register with any `Agent`. If the server marks a result as an error it surfaces as a failed tool call; protocol problems, a missing executable or a server that exits raise `MCPError`. Only stdio and tools are supported for now. The client is an async context manager that stops the server on exit.
+
+```python
+import asyncio
+import sys
+
+from agentloop import Agent, Message, ScriptedModel, StdioMCPClient, ToolCall, ToolRegistry
+
+# A throwaway server: answers initialize, tools/list and tools/call, one JSON line each.
+SERVER = """
+import json, sys
+tool = {"name": "shout", "description": "Upper-case text.",
+        "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "id" not in msg:
+        continue
+    method = msg["method"]
+    if method == "tools/list":
+        result = {"tools": [tool]}
+    elif method == "tools/call":
+        text = msg["params"]["arguments"]["text"].upper()
+        result = {"content": [{"type": "text", "text": text}]}
+    else:
+        result = {"capabilities": {}}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"""
+
+
+async def main() -> None:
+    async with StdioMCPClient([sys.executable, "-c", SERVER]) as client:
+        call = ToolCall(id="1", name="shout", arguments={"text": "hello"})
+        model = ScriptedModel([Message.assistant(tool_calls=[call]), Message.assistant("HELLO!")])
+        agent = Agent(model, ToolRegistry(await client.tools()))
+        print((await agent.run("Shout hello")).output)  # HELLO!
+
+
+asyncio.run(main())
 ```
 
 ## Development

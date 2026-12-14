@@ -1,6 +1,7 @@
 """agentloop: a small, readable agent framework."""
 
 from agentloop.agent import Agent, AgentError, MaxStepsError, RunResult, RunState
+from agentloop.mcp import MCPError, MCPTool, StdioMCPClient
 from agentloop.memory import ConversationWindow, estimate_tokens
 from agentloop.messages import Message, Role, ToolCall, ToolResult
 from agentloop.models import ModelClient, ModelError, ScriptedModel
@@ -43,6 +44,8 @@ __all__ = [
     "InMemoryExporter",
     "InMemoryVectorMemory",
     "JsonlExporter",
+    "MCPError",
+    "MCPTool",
     "MemoryRecord",
     "Message",
     "ModelClient",
@@ -52,6 +55,7 @@ __all__ = [
     "PlanExecutor",
     "PlanResult",
     "Planner",
+    "StdioMCPClient",
     "StepOutcome",
     "SubAgent",
     "Supervisor",
