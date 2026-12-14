@@ -5,10 +5,46 @@ A small, readable agent framework: typed tools, planning, memory, tracing and MC
 The goal is a minimal but solid way to build LLM agents without magic. Everything is
 plain Python you can read in an afternoon.
 
-> Status: early development. Tools, the agent loop, structured outputs, memory, tracing and
-> the planner/executor are in place. Multi-agent, MCP and cost accounting are still to come.
+> Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
+> the planner/executor and multi-agent supervision are in place. The MCP client, approval
+> hooks and cost accounting are still to come.
 
 Every Python snippet below is run by the test suite (`tests/test_readme.py`).
+
+## Quickstart
+
+```sh
+uv sync
+```
+
+The core ships no vendor SDK: a model is anything with an async `complete(messages, tools)`
+method (see [Models](#models)). This example uses the scripted fake, so it runs offline:
+
+```python
+import asyncio
+
+from agentloop import Agent, Message, ScriptedModel, ToolCall, ToolRegistry, tool
+
+
+@tool
+def shout(text: str) -> str:
+    """Upper-case a string.
+
+    Args:
+        text: The text to shout.
+    """
+    return text.upper()
+
+
+model = ScriptedModel(
+    [
+        Message.assistant(tool_calls=[ToolCall(id="1", name="shout", arguments={"text": "hi"})]),
+        Message.assistant("It says HI."),
+    ]
+)
+result = asyncio.run(Agent(model, ToolRegistry([shout])).run("Shout hi"))
+print(result.output)  # It says HI.
+```
 
 ## Design principles
 

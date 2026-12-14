@@ -16,7 +16,9 @@ from agentloop.tools import Tool, tool
 class Embedder(Protocol):
     """Turns texts into vectors. One vector per input text, all the same length."""
 
-    async def embed(self, texts: list[str]) -> list[list[float]]: ...
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one vector per text."""
+        ...
 
 
 class HashEmbedder:
@@ -33,6 +35,7 @@ class HashEmbedder:
         self.dim = dim
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        """Return one bag-of-words vector per text."""
         return [self._embed_one(t) for t in texts]
 
     def _embed_one(self, text: str) -> list[float]:
@@ -45,6 +48,8 @@ class HashEmbedder:
 
 @dataclass(frozen=True)
 class MemoryRecord:
+    """A stored text with its id and metadata."""
+
     id: str
     text: str
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -52,6 +57,8 @@ class MemoryRecord:
 
 @dataclass(frozen=True)
 class SearchHit:
+    """A record returned by a search, with its cosine similarity ``score``."""
+
     record: MemoryRecord
     score: float
 
@@ -60,13 +67,19 @@ class SearchHit:
 class VectorMemory(Protocol):
     """Long-term memory: store texts, then recall the most similar ones."""
 
-    async def add(self, text: str, metadata: dict[str, Any] | None = None) -> str: ...
+    async def add(self, text: str, metadata: dict[str, Any] | None = None) -> str:
+        """Store ``text`` and return the id of the new record."""
+        ...
 
     async def search(
         self, query: str, k: int = 3, *, where: dict[str, Any] | None = None
-    ) -> list[SearchHit]: ...
+    ) -> list[SearchHit]:
+        """Return up to ``k`` records most similar to ``query``, best first."""
+        ...
 
-    async def delete(self, record_id: str) -> bool: ...
+    async def delete(self, record_id: str) -> bool:
+        """Remove a record. Returns whether it existed."""
+        ...
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -91,6 +104,7 @@ class InMemoryVectorMemory:
         return len(self._items)
 
     async def add(self, text: str, metadata: dict[str, Any] | None = None) -> str:
+        """Embed and store ``text``; returns the new record id."""
         (vector,) = await self.embedder.embed([text])
         record_id = uuid.uuid4().hex
         self._items[record_id] = (MemoryRecord(record_id, text, dict(metadata or {})), vector)
@@ -112,6 +126,7 @@ class InMemoryVectorMemory:
         return hits[:k]
 
     async def delete(self, record_id: str) -> bool:
+        """Remove a record. Returns whether it existed."""
         return self._items.pop(record_id, None) is not None
 
 

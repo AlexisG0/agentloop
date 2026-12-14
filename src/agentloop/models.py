@@ -20,7 +20,9 @@ class ModelClient(Protocol):
         self,
         messages: list[Message],
         tools: list[dict[str, Any]] | None = None,
-    ) -> Message: ...
+    ) -> Message:
+        """Return the next assistant message for the conversation."""
+        ...
 
 
 ScriptItem = Message | Exception | Callable[[list[Message]], Message]
@@ -39,10 +41,12 @@ class ScriptedModel:
         self.calls: list[tuple[list[Message], list[dict[str, Any]] | None]] = []
 
     def push(self, response: ScriptItem) -> None:
+        """Queue one more response."""
         self._queue.append(response)
 
     @property
     def remaining(self) -> int:
+        """Number of queued responses not yet consumed."""
         return len(self._queue)
 
     async def complete(
@@ -50,6 +54,7 @@ class ScriptedModel:
         messages: list[Message],
         tools: list[dict[str, Any]] | None = None,
     ) -> Message:
+        """Record the request and return the next scripted response."""
         # Snapshot so later mutation of the conversation does not alter the record.
         self.calls.append(([m.model_copy(deep=True) for m in messages], tools))
         if not self._queue:
