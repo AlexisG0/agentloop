@@ -12,6 +12,7 @@ from agentloop.messages import Message, ToolCall, ToolResult
 from agentloop.models import ModelClient
 from agentloop.tools import ToolRegistry
 from agentloop.tracing import Tracer
+from agentloop.usage import Price, Usage
 
 StopReason = Literal["final_answer", "stop_condition"]
 StopCondition = Callable[["RunState"], bool]
@@ -45,6 +46,8 @@ class RunResult(BaseModel):
     messages: list[Message]
     steps: int
     stop_reason: StopReason
+    usage: Usage = Field(default_factory=Usage)
+    cost: float | None = None  # only set when the agent has a price
 
 
 class Agent:
@@ -72,6 +75,7 @@ class Agent:
         memory: ConversationWindow | None = None,
         tracer: Tracer | None = None,
         approve: Approver | None = None,
+        price: Price | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -83,12 +87,24 @@ class Agent:
         self.memory = memory
         self.tracer = tracer or Tracer()
         self.approve = approve
+        self.price = price
 
     async def run(self, prompt: str) -> RunResult:
         """Run the loop on ``prompt`` until it answers, a stop condition fires or steps run out."""
         with self.tracer.span("agent.run", "run", prompt=prompt) as span:
             result = await self._run(prompt)
-            span.attributes.update(steps=result.steps, stop_reason=result.stop_reason)
+            # Every model reply carries its own usage; the run total is their sum.
+            result.usage = Usage.sum(m.usage for m in result.messages if m.usage)
+            if self.price:
+                result.cost = self.price.cost(result.usage)
+            span.attributes.update(
+                steps=result.steps,
+                stop_reason=result.stop_reason,
+                input_tokens=result.usage.input_tokens,
+                output_tokens=result.usage.output_tokens,
+            )
+            if result.cost is not None:
+                span.attributes["cost"] = result.cost
             return result
 
     async def _run(self, prompt: str) -> RunResult:

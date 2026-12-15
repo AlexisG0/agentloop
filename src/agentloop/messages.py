@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from agentloop.usage import Usage
+
 Role = Literal["system", "user", "assistant", "tool"]
 
 
@@ -24,6 +26,7 @@ class Message(BaseModel):
     content: str = ""
     tool_calls: list[ToolCall] = Field(default_factory=list)
     tool_call_id: str | None = None
+    usage: Usage | None = None  # set by model clients on assistant replies
 
     @classmethod
     def system(cls, content: str) -> Message:

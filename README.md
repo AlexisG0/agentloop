@@ -331,6 +331,28 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Token and cost accounting
+
+Model clients report tokens by setting `usage` on the assistant message they return. `Agent.run` sums them into `RunResult.usage`. Pass a `Price` (currency per million tokens) to also get `RunResult.cost`; without one, `cost` stays `None`. Totals are recorded on the `agent.run` span too.
+
+```python
+import asyncio
+
+from agentloop import Agent, Message, Price, ScriptedModel, Usage
+
+
+async def main() -> None:
+    reply = Message.assistant("Hello!")
+    reply.usage = Usage(input_tokens=1_000, output_tokens=500)
+    agent = Agent(ScriptedModel([reply]), price=Price(input_per_mtok=3, output_per_mtok=15))
+    result = await agent.run("hi")
+    print(result.usage.total_tokens)  # 1500
+    print(f"{result.cost:.4f}")  # 0.0105
+
+
+asyncio.run(main())
+```
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).

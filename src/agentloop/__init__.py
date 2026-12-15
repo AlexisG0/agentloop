@@ -19,6 +19,7 @@ from agentloop.tracing import (
     read_jsonl,
     render_trace,
 )
+from agentloop.usage import Price, Usage
 from agentloop.vector import (
     Embedder,
     HashEmbedder,
@@ -56,6 +57,8 @@ __all__ = [
     "PlanExecutor",
     "PlanResult",
     "Planner",
+    "Price",
+    "Usage",
     "StdioMCPClient",
     "StepOutcome",
     "SubAgent",
