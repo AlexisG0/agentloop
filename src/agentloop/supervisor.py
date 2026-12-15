@@ -81,4 +81,5 @@ class Supervisor:
         )
 
     async def run(self, prompt: str) -> RunResult:
+        """Run the supervisor agent, which may delegate to its sub-agents as tools."""
         return await self.agent.run(prompt)

@@ -77,6 +77,7 @@ class Tool:
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """JSON schema of the tool arguments, without pydantic's title noise."""
         schema = self.args_model.model_json_schema()
         schema.pop("title", None)
         for prop in schema.get("properties", {}).values():
@@ -88,6 +89,7 @@ class Tool:
         return {"name": self.name, "description": self.description, "parameters": self.parameters}
 
     async def run(self, arguments: dict[str, Any]) -> Any:
+        """Validate ``arguments`` and call the function, awaiting it if it is async."""
         parsed = self.args_model.model_validate(arguments)
         kwargs = {k: getattr(parsed, k) for k in type(parsed).model_fields}
         result = self.func(**kwargs)
@@ -136,12 +138,14 @@ class ToolRegistry:
             self.register(t)
 
     def register(self, t: Tool) -> Tool:
+        """Add a tool; raises ``ToolError`` if the name is taken."""
         if t.name in self._tools:
             raise ToolError(f"tool '{t.name}' is already registered")
         self._tools[t.name] = t
         return t
 
     def get(self, name: str) -> Tool:
+        """Look a tool up by name; raises ``ToolError`` if unknown."""
         try:
             return self._tools[name]
         except KeyError:
@@ -154,6 +158,7 @@ class ToolRegistry:
         return len(self._tools)
 
     def specs(self) -> list[dict[str, Any]]:
+        """Provider-neutral specs of every registered tool."""
         return [t.spec() for t in self._tools.values()]
 
     async def execute(self, call: ToolCall) -> ToolResult:

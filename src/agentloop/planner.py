@@ -106,6 +106,7 @@ class PlanExecutor:
         self.tracer = tracer or agent.tracer
 
     async def run(self, goal: str) -> PlanResult:
+        """Plan ``goal``, execute each step with the agent and re-plan when a step fails."""
         with self.tracer.span("plan.run", "plan", goal=goal) as span:
             result = await self._run(goal)
             span.attributes.update(steps=len(result.outcomes), replans=result.replans)

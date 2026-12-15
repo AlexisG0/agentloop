@@ -35,9 +35,11 @@ class MCPTool(Tool):
 
     @property
     def parameters(self) -> dict[str, Any]:
+        """JSON schema of the arguments, as declared by the server."""
         return self._schema
 
     async def run(self, arguments: dict[str, Any]) -> Any:
+        """Forward the call to the server and return its result."""
         return await self.client.call_tool(self.name, arguments)
 
 

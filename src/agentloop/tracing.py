@@ -37,10 +37,13 @@ class Span(BaseModel):
 
     @property
     def duration(self) -> float | None:
+        """Elapsed seconds, or ``None`` while the span is still open."""
         return None if self.end is None else self.end - self.start
 
 
 class SpanExporter(Protocol):
+    """Anything that can receive finished spans."""
+
     def export(self, span: Span) -> None:
         """Called once for every span when it finishes."""
         ...
@@ -53,6 +56,7 @@ class InMemoryExporter:
         self.spans: list[Span] = []
 
     def export(self, span: Span) -> None:
+        """Store the span."""
         self.spans.append(span)
 
 
@@ -63,6 +67,7 @@ class JsonlExporter:
         self.path = Path(path)
 
     def export(self, span: Span) -> None:
+        """Append the span as one JSON line."""
         with self.path.open("a", encoding="utf-8") as f:
             f.write(span.model_dump_json() + "\n")
 
@@ -91,6 +96,7 @@ class Tracer:
 
     @contextmanager
     def span(self, name: str, kind: str = "span", **attributes: Any) -> Iterator[Span]:
+        """Open a span as a child of the current one; errors mark it and propagate."""
         parent = _current_span.get()
         span = Span(
             id=uuid.uuid4().hex[:16],
@@ -147,6 +153,7 @@ class ConsoleExporter:
         self._buffer: list[Span] = []
 
     def export(self, span: Span) -> None:
+        """Buffer the span and render the tree when a root span arrives."""
         self._buffer.append(span)
         if span.parent_id is None:
             render_trace(self._buffer, self.console)

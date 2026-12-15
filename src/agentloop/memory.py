@@ -61,6 +61,7 @@ class ConversationWindow:
 
     @property
     def summary(self) -> str | None:
+        """The running summary of dropped messages, or ``None`` if nothing was summarized yet."""
         return self._summary
 
     async def fit(self, messages: list[Message]) -> list[Message]:

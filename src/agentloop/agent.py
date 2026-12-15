@@ -78,6 +78,7 @@ class Agent:
         self.tracer = tracer or Tracer()
 
     async def run(self, prompt: str) -> RunResult:
+        """Run the loop on ``prompt`` until it answers, a stop condition fires or steps run out."""
         with self.tracer.span("agent.run", "run", prompt=prompt) as span:
             result = await self._run(prompt)
             span.attributes.update(steps=result.steps, stop_reason=result.stop_reason)
