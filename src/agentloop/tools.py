@@ -50,14 +50,18 @@ def _parse_docstring(doc: str | None) -> tuple[str, dict[str, str]]:
 class Tool:
     """A callable exposed to the model, with a JSON schema derived from its signature."""
 
+    requires_approval = False
+
     def __init__(
         self,
         func: Callable[..., Any],
         *,
         name: str | None = None,
         description: str | None = None,
+        requires_approval: bool = False,
     ) -> None:
         self.func = func
+        self.requires_approval = requires_approval
         self.name = name or func.__name__
         summary, param_docs = _parse_docstring(func.__doc__)
         self.description = description or summary
@@ -102,18 +106,26 @@ class Tool:
 def tool(func: Callable[..., Any], /) -> Tool: ...
 @overload
 def tool(
-    *, name: str | None = None, description: str | None = None
+    *,
+    name: str | None = None,
+    description: str | None = None,
+    requires_approval: bool = False,
 ) -> Callable[[Callable[..., Any]], Tool]: ...
 def tool(
     func: Callable[..., Any] | None = None,
     *,
     name: str | None = None,
     description: str | None = None,
+    requires_approval: bool = False,
 ) -> Tool | Callable[[Callable[..., Any]], Tool]:
-    """Decorator turning a typed function into a Tool. Usable bare or with arguments."""
+    """Decorator turning a typed function into a Tool. Usable bare or with arguments.
+
+    ``requires_approval=True`` marks a sensitive tool: an agent only runs it
+    after its ``approve`` callback accepts the call.
+    """
 
     def wrap(f: Callable[..., Any]) -> Tool:
-        return Tool(f, name=name, description=description)
+        return Tool(f, name=name, description=description, requires_approval=requires_approval)
 
     return wrap(func) if func is not None else wrap
 

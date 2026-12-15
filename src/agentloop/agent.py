@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from agentloop.memory import ConversationWindow
-from agentloop.messages import Message, ToolResult
+from agentloop.messages import Message, ToolCall, ToolResult
 from agentloop.models import ModelClient
 from agentloop.tools import ToolRegistry
 from agentloop.tracing import Tracer
 
 StopReason = Literal["final_answer", "stop_condition"]
 StopCondition = Callable[["RunState"], bool]
+Approver = Callable[[ToolCall], Awaitable[bool]]
 
 
 class AgentError(Exception):
@@ -54,6 +55,10 @@ class Agent:
     and the loop continues; a message without tool calls is the final answer.
     ``ModelError`` from the client propagates unchanged; exceeding
     ``max_steps`` raises ``MaxStepsError`` carrying the conversation so far.
+
+    Tools marked ``requires_approval`` only run if the async ``approve(call)``
+    callback returns true. A denial, or a missing callback, is reported to the
+    model as an error tool result and the tool is not executed.
     """
 
     def __init__(
@@ -66,6 +71,7 @@ class Agent:
         stop_when: StopCondition | None = None,
         memory: ConversationWindow | None = None,
         tracer: Tracer | None = None,
+        approve: Approver | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -76,6 +82,7 @@ class Agent:
         self.stop_when = stop_when
         self.memory = memory
         self.tracer = tracer or Tracer()
+        self.approve = approve
 
     async def run(self, prompt: str) -> RunResult:
         """Run the loop on ``prompt`` until it answers, a stop condition fires or steps run out."""
@@ -113,7 +120,7 @@ class Agent:
         results: list[ToolResult] = []
         for call in reply.tool_calls:
             with self.tracer.span(call.name, "tool", arguments=call.arguments) as tspan:
-                res = await self.tools.execute(call)
+                res = await self._execute(call)
                 tspan.attributes["is_error"] = res.is_error
                 if res.is_error:
                     tspan.status = "error"
@@ -127,3 +134,24 @@ class Agent:
                 output=reply.content, messages=messages, steps=step, stop_reason="stop_condition"
             )
         return None
+
+    async def _execute(self, call: ToolCall) -> ToolResult:
+        if call.name in self.tools and self.tools.get(call.name).requires_approval:
+            if self.approve is None:
+                return ToolResult(
+                    tool_call_id=call.id,
+                    name=call.name,
+                    content=f"Tool '{call.name}' requires approval but no approver is configured",
+                    is_error=True,
+                )
+            with self.tracer.span(f"approve {call.name}", "approval") as aspan:
+                approved = await self.approve(call)
+                aspan.attributes["approved"] = approved
+            if not approved:
+                return ToolResult(
+                    tool_call_id=call.id,
+                    name=call.name,
+                    content=f"The user denied permission to run '{call.name}'",
+                    is_error=True,
+                )
+        return await self.tools.execute(call)

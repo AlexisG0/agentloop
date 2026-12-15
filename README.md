@@ -6,7 +6,7 @@ The goal is a minimal but solid way to build LLM agents without magic. Everythin
 plain Python you can read in an afternoon.
 
 > Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
-> the planner/executor, multi-agent supervision and a stdio MCP client are in place.
+> the planner/executor, multi-agent supervision and a stdio MCP client and human approval for sensitive tools are in place.
 > Approval hooks and cost accounting are still to come.
 
 Every Python snippet below is run by the test suite (`tests/test_readme.py`).
@@ -291,6 +291,41 @@ async def main() -> None:
         model = ScriptedModel([Message.assistant(tool_calls=[call]), Message.assistant("HELLO!")])
         agent = Agent(model, ToolRegistry(await client.tools()))
         print((await agent.run("Shout hello")).output)  # HELLO!
+
+
+asyncio.run(main())
+```
+
+## Human approval
+
+Mark a sensitive tool with `@tool(requires_approval=True)` and give the agent an async `approve(call)` callback. The tool only runs if the callback returns `True`; a denial (or a missing callback) comes back to the model as an error tool result, so it can explain or choose another path. Each decision is traced as an `approval` span.
+
+```python
+import asyncio
+
+from agentloop import Agent, Message, ScriptedModel, ToolCall, ToolRegistry, tool
+
+
+@tool(requires_approval=True)
+def delete_file(path: str) -> str:
+    """Delete a file.
+
+    Args:
+        path: file to delete
+    """
+    return f"deleted {path}"
+
+
+async def approve(call: ToolCall) -> bool:
+    return False  # ask a human here
+
+
+async def main() -> None:
+    call = ToolCall(id="1", name="delete_file", arguments={"path": "a.txt"})
+    model = ScriptedModel([Message.assistant(tool_calls=[call]), Message.assistant("Skipped.")])
+    agent = Agent(model, ToolRegistry([delete_file]), approve=approve)
+    result = await agent.run("clean up")
+    print(result.messages[2].content)  # The user denied permission to run 'delete_file'
 
 
 asyncio.run(main())

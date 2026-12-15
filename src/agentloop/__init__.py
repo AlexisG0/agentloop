@@ -1,6 +1,6 @@
 """agentloop: a small, readable agent framework."""
 
-from agentloop.agent import Agent, AgentError, MaxStepsError, RunResult, RunState
+from agentloop.agent import Agent, AgentError, Approver, MaxStepsError, RunResult, RunState
 from agentloop.mcp import MCPError, MCPTool, StdioMCPClient
 from agentloop.memory import ConversationWindow, estimate_tokens
 from agentloop.messages import Message, Role, ToolCall, ToolResult
@@ -33,6 +33,7 @@ __version__ = "0.1.0.dev0"
 
 __all__ = [
     "Agent",
+    "Approver",
     "AgentError",
     "MaxStepsError",
     "RunResult",
