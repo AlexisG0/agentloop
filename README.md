@@ -363,6 +363,25 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Examples
+
+The `examples/` folder has three small agents. Each runs offline on a scripted
+model by default and is covered by `tests/test_examples.py`.
+
+| Example | What it shows |
+| --- | --- |
+| `research_assistant.py` | Searching a folder of notes, reading one with the sandboxed file reader, citing it |
+| `sql_agent.py` | Schema inspection and read-only queries over SQLite |
+| `file_organizer.py` | Sorting a folder, with human approval before every move |
+
+```bash
+uv run python examples/sql_agent.py "Which customer spent the most?"
+```
+
+To use a real model, set `AGENTLOOP_BASE_URL`, `AGENTLOOP_API_KEY` and
+`AGENTLOOP_MODEL` (see `.env.example`). Any OpenAI-compatible chat completions
+endpoint works; the client lives in `examples/_common.py`, not in the core.
+
 ## Development
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
