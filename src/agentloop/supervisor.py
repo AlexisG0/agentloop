@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 from agentloop.agent import Agent, AgentError, RunResult, StopCondition
 from agentloop.memory import ConversationWindow
 from agentloop.models import ModelClient
 from agentloop.tools import Tool, ToolRegistry
 from agentloop.tracing import Tracer
+from agentloop.usage import Price, Usage
 
 
 @dataclass
@@ -18,6 +20,17 @@ class SubAgent:
     name: str
     description: str
     agent: Agent
+
+
+@dataclass
+class _SubTotals:
+    usage: Usage = field(default_factory=Usage)
+    cost: float | None = None
+
+
+# Collector for the current supervisor run. Tasks spawned for parallel tool calls
+# copy the context but share the object, so concurrent delegations add up.
+_collector: ContextVar[_SubTotals | None] = ContextVar("sub_totals", default=None)
 
 
 def delegation_tool(sub: SubAgent) -> Tool:
@@ -35,7 +48,13 @@ def delegation_tool(sub: SubAgent) -> Tool:
             task: Everything the specialist needs; it does not see this conversation.
         """
         try:
-            return (await sub.agent.run(task)).output
+            res = await sub.agent.run(task)
+            totals = _collector.get()
+            if totals is not None:
+                totals.usage += res.usage
+                if res.cost is not None:
+                    totals.cost = (totals.cost or 0.0) + res.cost
+            return res.output
         except AgentError as exc:
             raise RuntimeError(f"{sub.name} failed: {exc}") from exc
 
@@ -60,6 +79,7 @@ class Supervisor:
         stop_when: StopCondition | None = None,
         memory: ConversationWindow | None = None,
         tracer: Tracer | None = None,
+        price: Price | None = None,
     ) -> None:
         if not sub_agents:
             raise ValueError("a supervisor needs at least one sub-agent")
@@ -78,8 +98,21 @@ class Supervisor:
             stop_when=stop_when,
             memory=memory,
             tracer=tracer,
+            price=price,
         )
 
     async def run(self, prompt: str) -> RunResult:
-        """Run the supervisor agent, which may delegate to its sub-agents as tools."""
-        return await self.agent.run(prompt)
+        """Run the supervisor agent, which may delegate to its sub-agents as tools.
+
+        ``usage`` and ``cost`` on the result include what the sub-agents spent.
+        """
+        totals = _SubTotals()
+        token = _collector.set(totals)
+        try:
+            result = await self.agent.run(prompt)
+        finally:
+            _collector.reset(token)
+        result.usage += totals.usage
+        if totals.cost is not None:
+            result.cost = (result.cost or 0.0) + totals.cost
+        return result

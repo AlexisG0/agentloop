@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -11,6 +12,7 @@ from agentloop.messages import Message
 from agentloop.models import ModelClient
 from agentloop.structured import structured
 from agentloop.tracing import Tracer
+from agentloop.usage import Usage
 
 PLANNER_PROMPT = (
     "You are a planner. Break the goal into a short list of concrete steps, each "
@@ -46,6 +48,8 @@ class PlanResult(BaseModel):
     goal: str
     outcomes: list[StepOutcome]
     replans: int
+    usage: Usage = Field(default_factory=Usage)  # planner calls plus every step's agent run
+    cost: float | None = None  # sum of the agent's step costs; None without a price
 
     @property
     def output(self) -> str:
@@ -63,6 +67,12 @@ class Planner:
 
     async def plan(self, goal: str, history: list[StepOutcome] | None = None) -> Plan:
         """Plan ``goal``. With ``history``, plan only what is still left to do."""
+        return (await self.plan_with_usage(goal, history))[0]
+
+    async def plan_with_usage(
+        self, goal: str, history: list[StepOutcome] | None = None
+    ) -> tuple[Plan, Usage]:
+        """Like ``plan``, also returning the tokens used by the planning calls."""
         prompt = f"Goal: {goal}"
         if history:
             lines = [f"- [{o.status}] {o.description}: {o.output}" for o in history]
@@ -78,7 +88,14 @@ class Planner:
             Plan,
             max_retries=self.max_retries,
         )
-        return res.value
+        usage = Usage.sum(m.usage for m in res.messages if m.usage)
+        return res.value, usage
+
+
+@dataclass
+class _Totals:
+    usage: Usage = field(default_factory=Usage)
+    cost: float | None = None
 
 
 class PlanExecutor:
@@ -115,25 +132,34 @@ class PlanExecutor:
     async def _run(self, goal: str) -> PlanResult:
         outcomes: list[StepOutcome] = []
         replans = 0
-        plan = await self.planner.plan(goal)
+        totals = _Totals()
+        plan, used = await self.planner.plan_with_usage(goal)
+        totals.usage += used
         while True:
             failed = False
             for description in plan.steps:
-                outcome = await self._execute(goal, description, outcomes)
+                outcome = await self._execute(goal, description, outcomes, totals)
                 outcomes.append(outcome)
                 if outcome.status == "failed":
                     failed = True
                     break
             if not failed:
-                return PlanResult(goal=goal, outcomes=outcomes, replans=replans)
+                return PlanResult(
+                    goal=goal,
+                    outcomes=outcomes,
+                    replans=replans,
+                    usage=totals.usage,
+                    cost=totals.cost,
+                )
             if replans >= self.max_replans:
                 raise PlanError(f"plan failed after {replans} re-plan(s)", outcomes)
             replans += 1
             with self.tracer.span("replan", "plan", attempt=replans):
-                plan = await self.planner.plan(goal, outcomes)
+                plan, used = await self.planner.plan_with_usage(goal, outcomes)
+                totals.usage += used
 
     async def _execute(
-        self, goal: str, description: str, outcomes: list[StepOutcome]
+        self, goal: str, description: str, outcomes: list[StepOutcome], totals: _Totals
     ) -> StepOutcome:
         done = [o for o in outcomes if o.status == "done"]
         prompt = f"Overall goal: {goal}\n"
@@ -148,4 +174,7 @@ class PlanExecutor:
                 span.attributes["status"] = "failed"
                 return StepOutcome(description=description, status="failed", output=str(exc))
             span.attributes["status"] = "done"
+            totals.usage += res.usage
+            if res.cost is not None:
+                totals.cost = (totals.cost or 0.0) + res.cost
             return StepOutcome(description=description, status="done", output=res.output)

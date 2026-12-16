@@ -341,6 +341,8 @@ asyncio.run(main())
 
 ## Token and cost accounting
 
+`Supervisor.run` and `PlanExecutor.run` roll up what their sub-agents, steps and planner calls spent: `usage` on the result is the grand total, and `cost` adds up the costs of every agent that has a `Price`. Tokens of a step that fails with an `AgentError` are not counted.
+
 Model clients report tokens by setting `usage` on the assistant message they return. `Agent.run` sums them into `RunResult.usage`. Pass a `Price` (currency per million tokens) to also get `RunResult.cost`; without one, `cost` stays `None`. Totals are recorded on the `agent.run` span too.
 
 ```python
