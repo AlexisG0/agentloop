@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
@@ -62,6 +63,11 @@ class Agent:
     Tools marked ``requires_approval`` only run if the async ``approve(call)``
     callback returns true. A denial, or a missing callback, is reported to the
     model as an error tool result and the tool is not executed.
+
+    The tool calls of one reply run concurrently; results keep the order of the
+    calls. ``max_concurrency`` caps how many run at once (default: no cap).
+    Approval prompts are asked one at a time so a human never faces several
+    at once.
     """
 
     def __init__(
@@ -76,9 +82,12 @@ class Agent:
         tracer: Tracer | None = None,
         approve: Approver | None = None,
         price: Price | None = None,
+        max_concurrency: int | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
+        if max_concurrency is not None and max_concurrency < 1:
+            raise ValueError("max_concurrency must be at least 1")
         self.model = model
         self.tools = tools or ToolRegistry()
         self.system_prompt = system_prompt
@@ -88,6 +97,7 @@ class Agent:
         self.tracer = tracer or Tracer()
         self.approve = approve
         self.price = price
+        self.max_concurrency = max_concurrency
 
     async def run(self, prompt: str) -> RunResult:
         """Run the loop on ``prompt`` until it answers, a stop condition fires or steps run out."""
@@ -133,15 +143,13 @@ class Agent:
             return RunResult(
                 output=reply.content, messages=messages, steps=step, stop_reason="final_answer"
             )
-        results: list[ToolResult] = []
-        for call in reply.tool_calls:
-            with self.tracer.span(call.name, "tool", arguments=call.arguments) as tspan:
-                res = await self._execute(call)
-                tspan.attributes["is_error"] = res.is_error
-                if res.is_error:
-                    tspan.status = "error"
-                    tspan.error = res.content
-            results.append(res)
+        limit = asyncio.Semaphore(self.max_concurrency) if self.max_concurrency else None
+        approval_lock = asyncio.Lock()
+        results = list(
+            await asyncio.gather(
+                *(self._traced_execute(c, limit, approval_lock) for c in reply.tool_calls)
+            )
+        )
         messages.extend(r.to_message() for r in results)
         if self.stop_when and self.stop_when(
             RunState(step=step, messages=messages, tool_results=results)
@@ -151,7 +159,24 @@ class Agent:
             )
         return None
 
-    async def _execute(self, call: ToolCall) -> ToolResult:
+    async def _traced_execute(
+        self, call: ToolCall, limit: asyncio.Semaphore | None, approval_lock: asyncio.Lock
+    ) -> ToolResult:
+        async def go() -> ToolResult:
+            with self.tracer.span(call.name, "tool", arguments=call.arguments) as tspan:
+                res = await self._execute(call, approval_lock)
+                tspan.attributes["is_error"] = res.is_error
+                if res.is_error:
+                    tspan.status = "error"
+                    tspan.error = res.content
+                return res
+
+        if limit is None:
+            return await go()
+        async with limit:
+            return await go()
+
+    async def _execute(self, call: ToolCall, approval_lock: asyncio.Lock) -> ToolResult:
         if call.name in self.tools and self.tools.get(call.name).requires_approval:
             if self.approve is None:
                 return ToolResult(
@@ -161,7 +186,8 @@ class Agent:
                     is_error=True,
                 )
             with self.tracer.span(f"approve {call.name}", "approval") as aspan:
-                approved = await self.approve(call)
+                async with approval_lock:
+                    approved = await self.approve(call)
                 aspan.attributes["approved"] = approved
             if not approved:
                 return ToolResult(

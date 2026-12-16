@@ -296,6 +296,14 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Parallel tool calls
+
+When a model reply requests several tools, they run concurrently with
+`asyncio.gather`. Results are appended in the order of the calls, each tool
+span is a child of its step, and one failing tool does not affect the others.
+Cap the fan-out with `Agent(..., max_concurrency=4)`. Approval prompts are
+still asked one at a time.
+
 ## Human approval
 
 Mark a sensitive tool with `@tool(requires_approval=True)` and give the agent an async `approve(call)` callback. The tool only runs if the callback returns `True`; a denial (or a missing callback) comes back to the model as an error tool result, so it can explain or choose another path. Each decision is traced as an `approval` span.
