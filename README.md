@@ -6,8 +6,9 @@ The goal is a minimal but solid way to build LLM agents without magic. Everythin
 plain Python you can read in an afternoon.
 
 > Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
-> the planner/executor, multi-agent supervision and a stdio MCP client and human approval for sensitive tools are in place.
-> Approval hooks and cost accounting are still to come.
+> the planner/executor, multi-agent supervision, a stdio MCP client, human approval,
+> cost accounting, parallel tool calls and runnable examples are in place. An evaluation
+> harness, an architecture guide and the first release are still to come.
 
 Every Python snippet below is run by the test suite (`tests/test_readme.py`).
 
@@ -304,6 +305,30 @@ span is a child of its step, and one failing tool does not affect the others.
 Cap the fan-out with `Agent(..., max_concurrency=4)`. Approval prompts are
 still asked one at a time.
 
+```python
+import asyncio
+
+from agentloop import Agent, Message, ScriptedModel, ToolCall, ToolRegistry, tool
+
+
+@tool
+async def slow_double(n: int) -> int:
+    """Double a number.
+
+    Args:
+        n: The number to double.
+    """
+    await asyncio.sleep(0.01)
+    return n * 2
+
+
+calls = [ToolCall(id=str(n), name="slow_double", arguments={"n": n}) for n in (1, 2, 3)]
+model = ScriptedModel([Message.assistant(tool_calls=calls), Message.assistant("Done.")])
+agent = Agent(model, ToolRegistry([slow_double]), max_concurrency=2)
+result = asyncio.run(agent.run("Double 1, 2 and 3"))
+print([m.content for m in result.messages if m.role == "tool"])  # ['2', '4', '6']
+```
+
 ## Human approval
 
 Mark a sensitive tool with `@tool(requires_approval=True)` and give the agent an async `approve(call)` callback. The tool only runs if the callback returns `True`; a denial (or a missing callback) comes back to the model as an error tool result, so it can explain or choose another path. Each decision is traced as an `approval` span.
@@ -341,9 +366,9 @@ asyncio.run(main())
 
 ## Token and cost accounting
 
-`Supervisor.run` and `PlanExecutor.run` roll up what their sub-agents, steps and planner calls spent: `usage` on the result is the grand total, and `cost` adds up the costs of every agent that has a `Price`. Tokens of a step that fails with an `AgentError` are not counted.
-
 Model clients report tokens by setting `usage` on the assistant message they return. `Agent.run` sums them into `RunResult.usage`. Pass a `Price` (currency per million tokens) to also get `RunResult.cost`; without one, `cost` stays `None`. Totals are recorded on the `agent.run` span too.
+
+`Supervisor.run` and `PlanExecutor.run` roll up what their sub-agents, steps and planner calls spent: `usage` on the result is the grand total, and `cost` adds up the costs of every agent that has a `Price`. Tokens of a step that fails with an `AgentError` are not counted.
 
 ```python
 import asyncio
