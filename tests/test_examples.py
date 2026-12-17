@@ -15,7 +15,7 @@ import file_organizer  # type: ignore[import-not-found]  # noqa: E402
 import research_assistant  # type: ignore[import-not-found]  # noqa: E402
 import sql_agent  # type: ignore[import-not-found]  # noqa: E402
 
-from agentloop import Message, ScriptedModel, ToolCall  # noqa: E402
+from agentloop import Message, ScriptedModel, ToolCall, ToolRegistry, ToolResult  # noqa: E402
 
 
 async def test_research_assistant_cites_the_note() -> None:
@@ -36,6 +36,39 @@ async def test_sql_tools_are_read_only() -> None:
     count = ToolCall(id="2", name="run_query", arguments={"sql": "SELECT COUNT(*) FROM orders"})
     ok = await registry.execute(count)
     assert not ok.is_error and "3" in ok.content
+
+
+async def _query(registry: ToolRegistry, sql: str) -> ToolResult:
+    return await registry.execute(ToolCall(id="q", name="run_query", arguments={"sql": sql}))
+
+
+async def test_sql_tools_reject_writes_hidden_behind_with() -> None:
+    conn = sqlite3.connect(":memory:")
+    sql_agent.seed_demo(conn)
+    registry = sql_agent.sql_tools(conn)
+    assert (await _query(registry, "WITH x AS (SELECT 1) DELETE FROM orders")).is_error
+    assert conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 3
+
+
+async def test_sql_tools_report_errors_and_truncate() -> None:
+    conn = sqlite3.connect(":memory:")
+    sql_agent.seed_demo(conn)
+    registry = sql_agent.sql_tools(conn, max_rows=2)
+    bad = await _query(registry, "SELECT * FROM missing")
+    assert bad.is_error and "sql error" in bad.content
+    assert (await _query(registry, "SELECT 1; DROP TABLE orders")).is_error
+    big = await _query(registry, "SELECT id FROM orders")
+    assert "[truncated at 2 rows]" in big.content
+
+
+async def test_file_organizer_cannot_leave_its_folder(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.txt").write_text("x")
+    registry = file_organizer.organizer_tools(root)
+    args = {"source": "a.txt", "destination": "../a.txt"}
+    assert (await registry.execute(ToolCall(id="1", name="move_file", arguments=args))).is_error
+    assert (root / "a.txt").exists() and not (tmp_path / "a.txt").exists()
 
 
 async def test_file_organizer_moves_approved_files(tmp_path: Path) -> None:

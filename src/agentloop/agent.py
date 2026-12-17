@@ -67,7 +67,8 @@ class Agent:
     The tool calls of one reply run concurrently; results keep the order of the
     calls. ``max_concurrency`` caps how many run at once (default: no cap).
     Approval prompts are asked one at a time so a human never faces several
-    at once.
+    at once. If the approver itself raises, the tool is not run and the model
+    sees an error tool result.
     """
 
     def __init__(
@@ -186,8 +187,19 @@ class Agent:
                     is_error=True,
                 )
             with self.tracer.span(f"approve {call.name}", "approval") as aspan:
-                async with approval_lock:
-                    approved = await self.approve(call)
+                try:
+                    async with approval_lock:
+                        approved = await self.approve(call)
+                except Exception as exc:  # a broken approver must never run the tool
+                    aspan.attributes["approved"] = False
+                    aspan.status = "error"
+                    aspan.error = str(exc)
+                    return ToolResult(
+                        tool_call_id=call.id,
+                        name=call.name,
+                        content=f"Approval for '{call.name}' failed: {exc}",
+                        is_error=True,
+                    )
                 aspan.attributes["approved"] = approved
             if not approved:
                 return ToolResult(

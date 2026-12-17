@@ -64,6 +64,20 @@ async def test_missing_approver_denies() -> None:
     assert "no approver" in result.messages[2].content
 
 
+async def test_failing_approver_is_an_error_result() -> None:
+    ran.clear()
+
+    async def approve(call: ToolCall) -> bool:
+        raise EOFError("stdin closed")
+
+    model = ScriptedModel([request(), Message.assistant("ok")])
+    result = await Agent(model, ToolRegistry([delete_file]), approve=approve).run("go")
+    assert ran == []
+    content = result.messages[2].content
+    assert "failed" in content and "stdin closed" in content
+    assert result.output == "ok"
+
+
 async def test_unmarked_tools_skip_the_hook() -> None:
     @tool
     def ping() -> str:
