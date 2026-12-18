@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `Agent(tool_timeout=...)` cancels tools that run too long and reports an
+  error tool result to the model.
+
 ## 0.1.0 - 2026-12-18
 
 First release.

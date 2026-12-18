@@ -113,3 +113,28 @@ async def test_approvals_are_asked_one_at_a_time() -> None:
     model = ScriptedModel([calls(3), Message.assistant("ok")])
     await Agent(model, ToolRegistry([work]), approve=approve).run("go")
     assert overlap == 1
+
+
+async def test_tool_timeout_reports_error_and_run_continues() -> None:
+    @tool
+    async def hang() -> str:
+        """Never finishes in time."""
+        await asyncio.sleep(10)
+        return "late"
+
+    model = ScriptedModel(
+        [
+            Message.assistant(tool_calls=[ToolCall(id="1", name="hang", arguments={})]),
+            Message.assistant("gave up"),
+        ]
+    )
+    agent = Agent(model, ToolRegistry([hang]), tool_timeout=0.05)
+    result = await agent.run("go")
+    assert result.output == "gave up"
+    tool_msg = next(m for m in result.messages if m.role == "tool")
+    assert "timed out" in tool_msg.content
+
+
+def test_invalid_tool_timeout() -> None:
+    with pytest.raises(ValueError):
+        Agent(ScriptedModel([]), tool_timeout=0)

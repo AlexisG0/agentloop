@@ -36,7 +36,7 @@ Built-in tool factories live in `agentloop.builtin`: `calculator()`,
 
 | Name | Description |
 | --- | --- |
-| `Agent` | `Agent(model, tools=None, *, system_prompt, max_steps=10, stop_when, memory, tracer, approve, price, max_concurrency)`. `await run(prompt)` returns a `RunResult`. |
+| `Agent` | `Agent(model, tools=None, *, system_prompt, max_steps=10, stop_when, memory, tracer, approve, price, max_concurrency, tool_timeout)`. `await run(prompt)` returns a `RunResult`. |
 | `RunResult` | `output`, `messages`, `steps`, `stop_reason`, `usage`, `cost`. |
 | `RunState` | What `stop_when` receives after each tool step: `step`, `messages`, `tool_results`. |
 | `Approver` | Async callback `(ToolCall) -> bool` consulted for tools with `requires_approval`. |

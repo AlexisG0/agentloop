@@ -306,7 +306,8 @@ When a model reply requests several tools, they run concurrently with
 `asyncio.gather`. Results are appended in the order of the calls, each tool
 span is a child of its step, and one failing tool does not affect the others.
 Cap the fan-out with `Agent(..., max_concurrency=4)`. Approval prompts are
-still asked one at a time.
+still asked one at a time. Pass `tool_timeout=30` to cancel any tool that runs
+longer than that many seconds; the model gets an error tool result instead.
 
 ```python
 import asyncio

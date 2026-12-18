@@ -69,6 +69,10 @@ class Agent:
     Approval prompts are asked one at a time so a human never faces several
     at once. If the approver itself raises, the tool is not run and the model
     sees an error tool result.
+
+    ``tool_timeout`` bounds each tool execution in seconds (approval time not
+    included). A tool that overruns is cancelled and the model sees an error
+    tool result, so one hung tool cannot stall the whole run.
     """
 
     def __init__(
@@ -84,11 +88,15 @@ class Agent:
         approve: Approver | None = None,
         price: Price | None = None,
         max_concurrency: int | None = None,
+        tool_timeout: float | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
         if max_concurrency is not None and max_concurrency < 1:
             raise ValueError("max_concurrency must be at least 1")
+        if tool_timeout is not None and tool_timeout <= 0:
+            raise ValueError("tool_timeout must be positive")
+        self.tool_timeout = tool_timeout
         self.model = model
         self.tools = tools or ToolRegistry()
         self.system_prompt = system_prompt
@@ -208,4 +216,12 @@ class Agent:
                     content=f"The user denied permission to run '{call.name}'",
                     is_error=True,
                 )
-        return await self.tools.execute(call)
+        try:
+            return await asyncio.wait_for(self.tools.execute(call), self.tool_timeout)
+        except TimeoutError:
+            return ToolResult(
+                tool_call_id=call.id,
+                name=call.name,
+                content=f"Tool '{call.name}' timed out after {self.tool_timeout} seconds",
+                is_error=True,
+            )
