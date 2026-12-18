@@ -424,7 +424,7 @@ print(report.pass_rate)  # 0.5
 
 ## Examples
 
-The `examples/` folder has three small agents. Each runs offline on a scripted
+The `examples/` folder has three small agents and an eval suite that scores one of them. Each runs offline on a scripted
 model by default and is covered by `tests/test_examples.py`.
 
 | Example | What it shows |
@@ -432,6 +432,7 @@ model by default and is covered by `tests/test_examples.py`.
 | `research_assistant.py` | Searching a folder of notes, reading one with the sandboxed file reader, citing it |
 | `sql_agent.py` | Schema inspection and read-only queries over SQLite |
 | `file_organizer.py` | Sorting a folder, with human approval before every move |
+| `eval_research.py` | An eval suite scoring the research assistant, one passing task and one caught regression |
 
 ```bash
 uv run python examples/sql_agent.py "Which customer spent the most?"

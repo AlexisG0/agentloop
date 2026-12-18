@@ -11,6 +11,7 @@ EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 sys.path.insert(0, str(EXAMPLES))
 
 import _common  # type: ignore[import-not-found]  # noqa: E402
+import eval_research  # type: ignore[import-not-found]  # noqa: E402
 import file_organizer  # type: ignore[import-not-found]  # noqa: E402
 import research_assistant  # type: ignore[import-not-found]  # noqa: E402
 import sql_agent  # type: ignore[import-not-found]  # noqa: E402
@@ -21,6 +22,14 @@ from agentloop import Message, ScriptedModel, ToolCall, ToolRegistry, ToolResult
 async def test_research_assistant_cites_the_note() -> None:
     out = await research_assistant.main("How should I handle retries?")
     assert "retries.md" in out
+
+
+async def test_research_eval_catches_the_weak_run() -> None:
+    report = await eval_research.main()
+    good, weak = report.results
+    assert good.passed
+    assert not weak.passed and len(weak.failures) == 2
+    assert report.pass_rate == 0.5
 
 
 async def test_sql_agent_answers_from_the_database() -> None:
