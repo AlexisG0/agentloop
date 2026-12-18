@@ -1,6 +1,6 @@
 [project]
 name = "agentloop"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A small, readable agent framework: typed tools, planning, memory, tracing and MCP support."
 readme = "README.md"
 requires-python = ">=3.12"

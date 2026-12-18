@@ -5,10 +5,10 @@ A small, readable agent framework: typed tools, planning, memory, tracing and MC
 The goal is a minimal but solid way to build LLM agents without magic. Everything is
 plain Python you can read in an afternoon.
 
-> Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
-> the planner/executor, multi-agent supervision, a stdio MCP client, human approval,
-> cost accounting, parallel tool calls, runnable examples, an evaluation harness and the
-> docs are in place. The first release is still to come.
+> Status: v0.1.0, the first release. Tools, the agent loop, structured outputs, memory,
+> tracing, the planner/executor, multi-agent supervision, a stdio MCP client, human
+> approval, cost accounting, parallel tool calls, runnable examples, an evaluation
+> harness and the docs are in place. See the [changelog](CHANGELOG.md).
 
 Documentation: [architecture overview](docs/architecture.md) (with diagrams) and
 [API reference](docs/api.md).
