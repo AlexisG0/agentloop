@@ -388,6 +388,37 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Evaluation
+
+An `EvalSuite` runs tasks and scores them. A task is a prompt, a `build` function that returns a fresh `Agent` (so a scripted model is consumed once per run) and a list of checks. The report gives a pass rate plus steps, tokens and cost per task. A run that raises (model error, max steps) fails that task and the suite carries on.
+
+Built-in checks live in `agentloop.evals`: `output_contains`, `output_equals`, `output_matches`, `called_tool`, `did_not_call_tool` and `max_steps`. A custom one is `Check("description", lambda result: ...)`.
+
+```python
+import asyncio
+
+from agentloop import Agent, EvalSuite, EvalTask, Message, ScriptedModel
+from agentloop.evals import max_steps, output_contains
+
+
+def build(answer: str) -> Agent:
+    return Agent(ScriptedModel([Message.assistant(answer)]))
+
+
+suite = EvalSuite(
+    "greetings",
+    [
+        EvalTask("polite", "Say hello", lambda: build("Hello there!"), [output_contains("hello")]),
+        EvalTask(
+            "rude", "Say hello", lambda: build("Go away"), [output_contains("hello"), max_steps(1)]
+        ),
+    ],
+)
+report = asyncio.run(suite.run())
+print(report.render())
+print(report.pass_rate)  # 0.5
+```
+
 ## Examples
 
 The `examples/` folder has three small agents. Each runs offline on a scripted

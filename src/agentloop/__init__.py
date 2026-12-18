@@ -1,6 +1,7 @@
 """agentloop: a small, readable agent framework."""
 
 from agentloop.agent import Agent, AgentError, Approver, MaxStepsError, RunResult, RunState
+from agentloop.evals import Check, EvalReport, EvalSuite, EvalTask, TaskResult
 from agentloop.mcp import MCPError, MCPTool, StdioMCPClient
 from agentloop.memory import ConversationWindow, estimate_tokens
 from agentloop.messages import Message, Role, ToolCall, ToolResult
@@ -41,7 +42,11 @@ __all__ = [
     "RunState",
     "ConsoleExporter",
     "ConversationWindow",
+    "Check",
     "Embedder",
+    "EvalReport",
+    "EvalSuite",
+    "EvalTask",
     "HashEmbedder",
     "InMemoryExporter",
     "InMemoryVectorMemory",
@@ -70,6 +75,7 @@ __all__ = [
     "SpanExporter",
     "StructuredOutputError",
     "StructuredResult",
+    "TaskResult",
     "Tool",
     "Tracer",
     "ToolCall",
