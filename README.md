@@ -7,8 +7,11 @@ plain Python you can read in an afternoon.
 
 > Status: early development. Tools, the agent loop, structured outputs, memory, tracing,
 > the planner/executor, multi-agent supervision, a stdio MCP client, human approval,
-> cost accounting, parallel tool calls and runnable examples are in place. An evaluation
-> harness, an architecture guide and the first release are still to come.
+> cost accounting, parallel tool calls, runnable examples, an evaluation harness and the
+> docs are in place. The first release is still to come.
+
+Documentation: [architecture overview](docs/architecture.md) (with diagrams) and
+[API reference](docs/api.md).
 
 Every Python snippet below is run by the test suite (`tests/test_readme.py`).
 
