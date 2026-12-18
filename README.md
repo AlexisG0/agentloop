@@ -98,6 +98,22 @@ reply = asyncio.run(model.complete([Message.user("hi")]))
 print(reply.content)  # Hello!
 ```
 
+`OpenAICompatibleClient` talks to any chat completions endpoint (OpenAI, vLLM, Ollama, ...) with tool calling and usage reporting. `OpenAICompatibleClient.from_env()` reads `AGENTLOOP_MODEL`, `AGENTLOOP_BASE_URL` and `AGENTLOOP_API_KEY`; HTTP and parsing failures surface as `ModelError`. Pass an `httpx.MockTransport` to try it without a network:
+
+```python
+import asyncio
+import httpx
+from agentloop import Message, OpenAICompatibleClient
+
+
+def handler(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": "Hello!"}}]})
+
+
+client = OpenAICompatibleClient("my-model", transport=httpx.MockTransport(handler))
+print(asyncio.run(client.complete([Message.user("hi")])).content)  # Hello!
+```
+
 ## Agent loop
 
 `Agent` ties a model and a tool registry together. Each step it asks the model for the next message; tool calls are executed and fed back (tool errors become results the model can react to) until the model answers without calling a tool. `max_steps` bounds the loop and raises `MaxStepsError` (carrying the conversation) when exceeded; `ModelError` from the client propagates; `stop_when` receives a `RunState` after each tool step and can end the run early.

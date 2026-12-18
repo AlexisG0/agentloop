@@ -6,6 +6,7 @@ from agentloop.mcp import MCPError, MCPTool, StdioMCPClient
 from agentloop.memory import ConversationWindow, estimate_tokens
 from agentloop.messages import Message, Role, ToolCall, ToolResult
 from agentloop.models import ModelClient, ModelError, ScriptedModel
+from agentloop.openai_compat import OpenAICompatibleClient
 from agentloop.planner import Plan, PlanError, PlanExecutor, Planner, PlanResult, StepOutcome
 from agentloop.structured import StructuredOutputError, StructuredResult, structured
 from agentloop.supervisor import SubAgent, Supervisor, delegation_tool
@@ -57,6 +58,7 @@ __all__ = [
     "Message",
     "ModelClient",
     "ModelError",
+    "OpenAICompatibleClient",
     "Plan",
     "PlanError",
     "PlanExecutor",

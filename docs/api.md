@@ -30,6 +30,7 @@ Built-in tool factories live in `agentloop.builtin`: `calculator()`,
 | --- | --- |
 | `ModelClient` | Protocol: `async complete(messages, tools=None) -> Message`. |
 | `ScriptedModel` | Replays queued `Message`s, exceptions or callables; records `calls`; `push()` adds a reply, `remaining` counts the unused ones. Running dry raises `ModelError`. |
+| `OpenAICompatibleClient` | `OpenAICompatibleClient(model, *, base_url, api_key, timeout, transport)`: chat completions client with tool calls and usage; `from_env()` reads `AGENTLOOP_*`; `aclose()` closes it. |
 | `ModelError` | Raised by clients for provider failures. The agent never swallows it. |
 
 ## Agent

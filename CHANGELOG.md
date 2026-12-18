@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `OpenAICompatibleClient`: a model client for OpenAI-compatible chat
+  completions endpoints, configurable from `AGENTLOOP_*` variables.
 - `Agent(tool_timeout=...)` cancels tools that run too long and reports an
   error tool result to the model.
 
